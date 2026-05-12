@@ -247,7 +247,7 @@ def run_real2sim():
 
             # 1. Könyök (ezt már profin megoldottad)
             elbow_angle = detector.calculate_angle(s, e, w)
-            ctrl_dict["left_elbow"] = -np.interp(elbow_angle, [45, 180], [2.0, -1.5])
+            ctrl_dict["left_elbow"] = -np.interp(elbow_angle, [45, 180], [2, -2])
 
             # 2. Váll Pitch (Emelés előre)
             # A MediaPipe Y tengelye alapján: ha a könyök a váll felett van, az negatív szög
@@ -257,7 +257,7 @@ def run_real2sim():
             # 3. Váll Roll (Oldalra nyitás)
             # A váll és könyök X távolsága alapján
             roll_val = s[0] - e[0] 
-            ctrl_dict["left_shoulder_roll"] = np.interp(roll_val, [0, 0.5], [0, 1.5])
+            ctrl_dict["left_shoulder_roll"] = np.interp(roll_val, [0, 1], [0, 1])
 
         if arm_coords.get('right') is not None:
             # Pontok kinyerése (Váll, Könyök, Csukló + Csípő a testtengelyhez)
@@ -267,7 +267,7 @@ def run_real2sim():
 
             # 1. Könyök (ezt már profin megoldottad)
             elbow_angle = detector.calculate_angle(s, e, w)
-            ctrl_dict["right_elbow"] = -np.interp(elbow_angle, [45, 180], [2.0, -1.5])
+            ctrl_dict["right_elbow"] = -np.interp(elbow_angle, [45, 180], [2, -2])
 
             # 2. Váll Pitch (Emelés előre)
             # A MediaPipe Y tengelye alapján: ha a könyök a váll felett van, az negatív szög
@@ -277,7 +277,7 @@ def run_real2sim():
             # 3. Váll Roll (Oldalra nyitás)
             # A váll és könyök X távolsága alapján
             roll_val = e[0] - s[0]
-            ctrl_dict["right_shoulder_roll"] = np.interp(roll_val, [0, 0.5], [0, 1.5])
+            ctrl_dict["right_shoulder_roll"] = np.interp(roll_val, [0, 1], [0, 1])
 
         # 4. Küldjük a parancsot (ami vagy az új, vagy az utolsó mentett érték)
         backend.set_joint_positions(ctrl_dict)
