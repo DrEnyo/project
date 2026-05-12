@@ -3,19 +3,19 @@
 
   <default>
     <default class="torso_motor">
-      <joint damping="0.5" armature="0.5" frictionloss="0.5"/>
+      <joint damping="500" armature="1" frictionloss="100"/>
     </default>
     <default class="leg_motor">
-      <joint damping="0.5" armature="0.5" frictionloss="0.5"/>
+      <joint damping="500" armature="1" frictionloss="100"/>
     </default>
     <default class="ankle_motor">
-      <joint damping="0.5" armature="0.5" frictionloss="0.5"/>
+      <joint damping="500" armature="1" frictionloss="100"/>
     </default>
     <default class="arm_motor">
-      <joint damping="0.5" armature="0.5" frictionloss="0.5"/>
+      <joint damping="1" armature="0.25" frictionloss="1"/>
     </default>
     <default class="wrist_motor">
-      <joint damping="0.5" armature="0.5" frictionloss="0.5"/>
+      <joint damping="1" armature="0.25" frictionloss="1"/>
     </default>
     
   </default>
