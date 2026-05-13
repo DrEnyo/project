@@ -8,6 +8,7 @@ import mujoco
 import mujoco.viewer
 import os
 
+# Openclaw kept installing with wrong dependencies. This is the workaround
 class OpenClawMujocoInterface:
     def __init__(self, model_path):
         self.model = mujoco.MjModel.from_xml_path(model_path)
@@ -17,11 +18,10 @@ class OpenClawMujocoInterface:
     def set_joint_positions(self, joint_dict):
         for name, value in joint_dict.items():
             try:
-                # Az OpenClaw logikája szerint beállítjuk a joint vagy aktuátor értékét
                 joint_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, name)
                 self.data.ctrl[joint_id] = value
             except:
-                pass # Ha nem találja a nevet, átugorja
+                pass
 
     def step(self):
         mujoco.mj_step(self.model, self.data)
@@ -82,27 +82,31 @@ class ModernArmDetector:
             # Get the first detected pose
             world_landmarks = detection_result.pose_world_landmarks[0]
             
-            # Extract left arm landmarks (indices: 11-left_shoulder, 13-left_elbow, 15-left_wrist)
+            # 11-left_shoulder, 13-left_elbow, 15-left_wrist 23-left_hip
             l_shoulder = world_landmarks[11]
             l_elbow = world_landmarks[13]
             l_wrist = world_landmarks[15]
+            l_hip = world_landmarks[23]
             
-            # Extract right arm landmarks (indices: 12-right_shoulder, 14-right_elbow, 16-right_wrist)
+            # indices: 12-right_shoulder, 14-right_elbow, 16-right_wrist, 24-right_hip
             r_shoulder = world_landmarks[12]
             r_elbow = world_landmarks[14]
             r_wrist = world_landmarks[16]
+            r_hip = world_landmarks[24]
             
             # Convert normalized coordinates to pixel coordinates
             arm_coordinates['left'] = {
                 's': (l_shoulder.x, l_shoulder.y, l_shoulder.z),
                 'e': (l_elbow.x, l_elbow.y, l_elbow.z),
-                'w': (l_wrist.x, l_wrist.y, l_wrist.z)
+                'w': (l_wrist.x, l_wrist.y, l_wrist.z),
+                'h': (l_hip.x, l_hip.y, l_hip.z)
             }
             
             arm_coordinates['right'] = {
                 's': (r_shoulder.x, r_shoulder.y, r_shoulder.z),
                 'e': (r_elbow.x, r_elbow.y, r_elbow.z),
-                'w': (r_wrist.x, r_wrist.y, r_wrist.z)
+                'w': (r_wrist.x, r_wrist.y, r_wrist.z),
+                'h': (r_hip.x, r_hip.y, r_hip.z)
             }
             
         return frame, arm_coordinates, detection_result
@@ -125,25 +129,23 @@ class ModernArmDetector:
                         start_coords = (int(start_point.x * width), int(start_point.y * height))
                         end_coords = (int(end_point.x * width), int(end_point.y * height))
                         
-                        # Draw line
                         cv2.line(annotated_frame, start_coords, end_coords, (0, 255, 0), 2)
                 
-                # Draw landmarks (circles)
+                # Draw landmarks
                 for idx, landmark in enumerate(pose_landmarks):
                     x, y = int(landmark.x * width), int(landmark.y * height)
                     
-                    # Different colors for different body parts
-                    if idx in [11, 12]:  # Shoulders
-                        color = (255, 0, 0)  # Blue
+                    if idx in [11, 12]:
+                        color = (255, 0, 0)
                         radius = 8
-                    elif idx in [13, 14]:  # Elbows
-                        color = (0, 255, 255)  # Yellow
+                    elif idx in [13, 14]:
+                        color = (0, 255, 255)
                         radius = 7
-                    elif idx in [15, 16]:  # Wrists
-                        color = (255, 0, 255)  # Purple
+                    elif idx in [15, 16]: 
+                        color = (255, 0, 255) 
                         radius = 6
                     else:
-                        color = (0, 255, 0)  # Green
+                        color = (0, 255, 0)
                         radius = 4
                     
                     cv2.circle(annotated_frame, (x, y), radius, color, -1)
@@ -167,23 +169,16 @@ class ModernArmDetector:
         angle = np.arccos(cosine_angle)
         return np.degrees(angle)
     
-    def get_shoulder_angles(shoulder, elbow, hip):
-        # Vektorok
+    def get_shoulder_roll(self, shoulder, elbow, hip):
         upper_arm = np.array(elbow) - np.array(shoulder)
         torso = np.array(hip) - np.array(shoulder)
 
-        # Normalizálás
         upper_arm /= np.linalg.norm(upper_arm)
         torso /= np.linalg.norm(torso)
 
-        # Egyszerűsített Pitch (függőlegestől való eltérés)
-        # A MediaPipe-ban a Y tengely lefelé mutat
-        pitch_angle = np.degrees(np.arccos(np.clip(np.dot(upper_arm, [0, 1, 0]), -1, 1)))
-
-        # Roll (Törzstől való oldalirányú eltérés)
         roll_angle = np.degrees(np.arccos(np.clip(np.dot(upper_arm, torso), -1, 1)))
 
-        return pitch_angle, roll_angle
+        return roll_angle
 
 def download_model():
     """Helper function to download the pose landmarker model"""
@@ -206,7 +201,7 @@ def download_model():
     return model_path
 
 def run_real2sim():
-    # Inicializálás
+    # Remove comment in case file is missing
     #model_path = download_model()
     current_file_path = os.path.dirname(os.path.abspath(__file__))
     xml_full_path = os.path.join(current_file_path, 'scene_29dof.xml')
@@ -222,69 +217,60 @@ def run_real2sim():
         "left_elbow": 0.0,
         "right_elbow": 0.0,
         "left_shoulder_pitch": 0.5,
-        "right_shoulder_pitch": 0.5
+        "right_shoulder_pitch": 0.5,
+        "left_shoulder_roll": 0.0,
+        "right_shoulder_roll": 0.0
     }
 
     while cap.isOpened() and backend.viewer.is_running():
-        # ... kép beolvasása, detector futtatása ...
         ret, frame = cap.read()
-
         if not ret: 
             break
         frame = cv2.flip(frame, 1)
 
         frame, arm_coords, detection_result = detector.extract_arm_coordinates(frame, int(time.time() * 1000))
 
-        # 2. Mindig az utolsó érvényes állapotból indulunk ki
         ctrl_dict = last_valid_ctrl.copy()
 
-        # 3. Csak akkor frissítjük, ha TÉNYLEG látunk valakit
+        # Change interpolation to tune motion range
         if arm_coords.get('left') is not None:
-            # Pontok kinyerése (Váll, Könyök, Csukló + Csípő a testtengelyhez)
             s = arm_coords['left']['s']
             e = arm_coords['left']['e']
             w = arm_coords['left']['w']
+            h = arm_coords['left']['h']
 
-            # 1. Könyök (ezt már profin megoldottad)
             elbow_angle = detector.calculate_angle(s, e, w)
             ctrl_dict["left_elbow"] = -np.interp(elbow_angle, [45, 180], [2, -2])
-
-            # 2. Váll Pitch (Emelés előre)
-            # A MediaPipe Y tengelye alapján: ha a könyök a váll felett van, az negatív szög
+            
             shoulder_pitch = np.interp(e[1], [s[1]-0.5, s[1]+0.5], [-3, 1])
             ctrl_dict["left_shoulder_pitch"] = shoulder_pitch
 
-            # 3. Váll Roll (Oldalra nyitás)
-            # A váll és könyök X távolsága alapján
-            roll_val = s[0] - e[0] 
-            ctrl_dict["left_shoulder_roll"] = np.interp(roll_val, [0, 1], [0, 1])
+            roll_angle = detector.get_shoulder_roll(s, e, h)
+            target_roll = np.interp(roll_angle, [15, 90], [0, 1])
+
+            ctrl_dict["left_shoulder_roll"] = target_roll
 
         if arm_coords.get('right') is not None:
-            # Pontok kinyerése (Váll, Könyök, Csukló + Csípő a testtengelyhez)
             s = arm_coords['right']['s']
             e = arm_coords['right']['e']
             w = arm_coords['right']['w']
+            h = arm_coords['right']['h']
 
-            # 1. Könyök (ezt már profin megoldottad)
             elbow_angle = detector.calculate_angle(s, e, w)
             ctrl_dict["right_elbow"] = -np.interp(elbow_angle, [45, 180], [2, -2])
-
-            # 2. Váll Pitch (Emelés előre)
-            # A MediaPipe Y tengelye alapján: ha a könyök a váll felett van, az negatív szög
+            
             shoulder_pitch = np.interp(e[1], [s[1]-0.5, s[1]+0.5], [-3, 1])
             ctrl_dict["right_shoulder_pitch"] = shoulder_pitch
+            
+            roll_angle = detector.get_shoulder_roll(s, e, h)
+            target_roll = -np.interp(roll_angle, [15, 90], [0, 1])
 
-            # 3. Váll Roll (Oldalra nyitás)
-            # A váll és könyök X távolsága alapján
-            roll_val = e[0] - s[0]
-            ctrl_dict["right_shoulder_roll"] = np.interp(roll_val, [0, 1], [0, 1])
-
-        # 4. Küldjük a parancsot (ami vagy az új, vagy az utolsó mentett érték)
+            ctrl_dict["right_shoulder_roll"] = target_roll
+            
         backend.set_joint_positions(ctrl_dict)
-        for _ in range(10): # 5-ször léptetjük a fizikát minden képkocka között
+        for _ in range(10): # Simulation would be slow otherwise
             backend.step()
 
-        # 4. Rajzoljuk rá a pöttyöket a képre, hogy LÁSD, ha nem ismer fel!
         annotated_frame = detector.draw_landmarks(frame, detection_result)
         cv2.imshow('Real2Sim Debug View', annotated_frame)
 
