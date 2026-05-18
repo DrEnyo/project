@@ -8,8 +8,8 @@ import mujoco
 import mujoco.viewer
 import os
 
-# Openclaw kept installing with wrong dependencies. This is the workaround
-class OpenClawMujocoInterface:
+# Simpler interface for mujoco
+class MujocoInterface:
     def __init__(self, model_path):
         self.model = mujoco.MjModel.from_xml_path(model_path)
         self.data = mujoco.MjData(self.model)
@@ -29,7 +29,7 @@ class OpenClawMujocoInterface:
 
 class ModernArmDetector:
     def __init__(self):
-        # Download the model file or specify your local path
+        # Get the model file
         model_path = 'pose_landmarker_lite.task'
         
         # Create options for the PoseLandmarker
@@ -61,9 +61,6 @@ class ModernArmDetector:
         ]
         
     def extract_arm_coordinates(self, frame, timestamp_ms=0):
-        """Extract arm coordinates using MediaPipe Tasks API"""
-        height, width = frame.shape[:2]
-        
         # Convert OpenCV BGR to RGB
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         
@@ -112,7 +109,6 @@ class ModernArmDetector:
         return frame, arm_coordinates, detection_result
     
     def draw_landmarks(self, frame, detection_result):
-        """Draw landmarks and connections on the frame"""
         annotated_frame = np.copy(frame)
         
         if detection_result.pose_landmarks:
@@ -153,8 +149,8 @@ class ModernArmDetector:
         
         return annotated_frame
     
+    # Calculate angle between three points. (Angle of vectors going from p2->p1 and p2_p3)
     def calculate_angle(self, point1, point2, point3):
-        """Calculate angle between three points"""
         a = np.array(point1)
         b = np.array(point2)
         c = np.array(point3)
@@ -166,22 +162,11 @@ class ModernArmDetector:
         
         cosine_angle = np.clip(cosine_angle, -1.0, 1.0)
 
-        angle = np.arccos(cosine_angle)
-        return np.degrees(angle)
-    
-    def get_shoulder_roll(self, shoulder, elbow, hip):
-        upper_arm = np.array(elbow) - np.array(shoulder)
-        torso = np.array(hip) - np.array(shoulder)
+        roll_angle = np.arccos(cosine_angle)
+        return np.degrees(roll_angle)
 
-        upper_arm /= np.linalg.norm(upper_arm)
-        torso /= np.linalg.norm(torso)
-
-        roll_angle = np.degrees(np.arccos(np.clip(np.dot(upper_arm, torso), -1, 1)))
-
-        return roll_angle
-
+# Helper for downloading pose_landmarker_lite.task
 def download_model():
-    """Helper function to download the pose landmarker model"""
     import urllib.request
     import os
     
@@ -205,11 +190,9 @@ def run_real2sim():
     #model_path = download_model()
     current_file_path = os.path.dirname(os.path.abspath(__file__))
     xml_full_path = os.path.join(current_file_path, 'scene_29dof.xml')
-    backend = OpenClawMujocoInterface(xml_full_path)
+    backend = MujocoInterface(xml_full_path)
     detector = ModernArmDetector()
     cap = cv2.VideoCapture(0)
-    timestamp = 0
-    Kp = 50.0
 
     print("Real2Sim Fut... Kilépés: 'q'")
 
@@ -233,6 +216,8 @@ def run_real2sim():
         ctrl_dict = last_valid_ctrl.copy()
 
         # Change interpolation to tune motion range
+        # Note: <motor> tags were switched to <position> tags in g1_29dof.xml for more accurate motion.
+        # Instead of forces, we send the position that has to be taken.
         if arm_coords.get('left') is not None:
             s = arm_coords['left']['s']
             e = arm_coords['left']['e']
@@ -242,10 +227,11 @@ def run_real2sim():
             elbow_angle = detector.calculate_angle(s, e, w)
             ctrl_dict["left_elbow"] = -np.interp(elbow_angle, [45, 180], [2, -2])
             
+            # Elbow's vertical position in relation of the shoulder.
             shoulder_pitch = np.interp(e[1], [s[1]-0.5, s[1]+0.5], [-3, 1])
             ctrl_dict["left_shoulder_pitch"] = shoulder_pitch
-
-            roll_angle = detector.get_shoulder_roll(s, e, h)
+            
+            roll_angle = detector.calculate_angle(e, s, h)
             target_roll = np.interp(roll_angle, [15, 90], [0, 1])
 
             ctrl_dict["left_shoulder_roll"] = target_roll
@@ -259,10 +245,11 @@ def run_real2sim():
             elbow_angle = detector.calculate_angle(s, e, w)
             ctrl_dict["right_elbow"] = -np.interp(elbow_angle, [45, 180], [2, -2])
             
+            # Elbow's vertical position in relation of the shoulder.
             shoulder_pitch = np.interp(e[1], [s[1]-0.5, s[1]+0.5], [-3, 1])
             ctrl_dict["right_shoulder_pitch"] = shoulder_pitch
             
-            roll_angle = detector.get_shoulder_roll(s, e, h)
+            roll_angle = detector.calculate_angle(e, s, h)
             target_roll = -np.interp(roll_angle, [15, 90], [0, 1])
 
             ctrl_dict["right_shoulder_roll"] = target_roll
